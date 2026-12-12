@@ -1,0 +1,79 @@
+# Runs the examples of SKILL.md as they are written. An agent that loads the skill will run them, so a
+# command that does not work there misleads every one of them.
+#
+#   docker   the two `docker run` examples: the offline wallet and the bare node, with the image the
+#            skill names
+#   stack    every curl of "Quick examples", against an API node set up from pixa-node-api: the node,
+#            HAF and Pixamind of the release the skill describes, synced from the network. The public
+#            nodes cannot stand in for it while they run an older release.
+#
+# The steps are in .github/scripts/run-examples.py, which reads the commands from SKILL.md.
+name: Examples
+
+on:
+  pull_request:
+    paths:
+      - SKILL.md
+      - .github/workflows/examples.yml
+      - .github/scripts/run-examples.py
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: The Docker examples run as written
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the wallet and the node examples
+        run: python3 .github/scripts/run-examples.py docker
+
+  stack:
+    name: The quick examples answer on a node of this release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the API node's setup
+        uses: actions/checkout@v4
+        with:
+          repository: pixagram-blockchain/pixa-node-api
+          path: stack
+
+      - name: Make room on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / | tail -n 1
+
+      - name: Start the stack
+        working-directory: stack
+        run: bash .github/scripts/stack-check.sh start
+
+      - name: Wait until both nodes follow the head of the chain
+        working-directory: stack
+        run: bash .github/scripts/stack-check.sh wait-nodes
+
+      - name: Wait until the social indexer has caught up
+        working-directory: stack
+        run: bash .github/scripts/stack-check.sh wait-social
+
+      - name: Send it the quick examples
+        run: python3 .github/scripts/run-examples.py quick http://localhost
+
+      - name: What the public node answers to the same examples
+        if: always()
+        continue-on-error: true
+        run: python3 .github/scripts/run-examples.py quick https://api.pixagram.com
+
+      - name: What the services logged
+        if: always()
+        working-directory: stack
+        run: bash .github/scripts/stack-check.sh logs
