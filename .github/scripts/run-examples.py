@@ -80,8 +80,14 @@ def wallet():
     version = re.search(r'"blockchain_version"\s*:\s*"([\d.]+)"', out)
     if version:
         ok(f"`about` reports blockchain_version {version.group(1)}")
-    _, listing = run("ls -la wallet; id -u")
+    _, listing = run("ls -lan wallet; id -u")
     print(listing)
+    if os.path.exists("wallet/wallet.json"):
+        ok("it saves `wallet/wallet.json`, owned by the user who ran it")
+    else:
+        bad("it could not save `wallet/wallet.json` in the mounted directory")
+    _, who = run(f"docker run --rm --entrypoint id {image}")
+    say(f"- the image's own user: `{who.strip()}`; this host's user has uid {os.getuid()}")
 
 
 def node():

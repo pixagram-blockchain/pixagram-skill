@@ -78,6 +78,7 @@ The main image includes `/home/hived/bin/cli_wallet`. Override the entrypoint to
 ```bash
 mkdir -p wallet
 docker run --rm -it \
+  --user "$(id -u):$(id -g)" \
   -v "$PWD/wallet:/wallet" \
   -w /wallet \
   --entrypoint /home/hived/bin/cli_wallet \
@@ -95,12 +96,14 @@ docker run --rm -it \
   -e DATADIR=/home/hived/datadir \
   -e SHM_DIR=/home/hived/datadir/blockchain \
   -e HTTP_PORT=7777 \
-  -e HIVED_UID=1000 \
+  -e HIVED_UID="$(id -u)" \
   --ulimit nofile=1048576:1048576 \
   --entrypoint /bin/bash \
   pixarex/pixacore:1.31.1 \
   -lc 'exec /home/hived/docker_entrypoint.sh /home/hived/bin/hived'
 ```
+
+**Both examples write into a directory of the host, so the user matters.** The wallet runs as your own user (`--user`), or it cannot save `wallet.json`. `HIVED_UID` makes the node's `hived` user take your uid; with a fixed `HIVED_UID=1000`, a host whose user has another uid gets `mkdir: Permission denied` and the container stops. Run them as a normal user, not as root: `HIVED_UID=0` is ignored.
 
 **Entrypoint path differs by image generation.** Images built from the pre-1.28.7 tree run the build and the daemon as `hived_admin`, so the entrypoint is `/home/hived_admin/docker_entrypoint.sh`. From hived 1.28.7 onward (`:mainnet`, `:1.29.0`, `:1.30.0`, `:1.30.1`, and `pixarex/pixacore:1.31.1`) everything runs as `hived` and the entrypoint is **`/home/hived/docker_entrypoint.sh`** (as above). Check with `docker inspect --format '{{.Config.Entrypoint}}' <image>` rather than assuming.
 
